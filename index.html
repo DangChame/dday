@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="D-DAY">
+<meta name="theme-color" content="#000000">
+<title>변리사 D-DAY</title>
+<style>
+  :root { --bg: #000; --fg: #ff2d2d; --sub: #8a8a8a; }
+  :root[data-theme="light"] { --bg: #fff; --fg: #0a8f3c; --sub: #6b6b6b; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: var(--bg); color: var(--fg); overflow: hidden;
+    font-family: -apple-system, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    text-align: center; }
+  #title { font-size: min(7vw, 9vh); font-weight: 700; letter-spacing: -0.02em; }
+  #dday { font-size: min(36vw, 52vh); font-weight: 900; line-height: 1; letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums; margin: 0.04em 0 0.08em; white-space: nowrap; }
+  #target, #today { color: var(--sub); font-size: min(3.6vw, 4.5vh); font-weight: 500; }
+  #today { margin-top: 0.6em; font-size: min(2.6vw, 3.2vh); }
+</style>
+</head>
+<body>
+<main>
+  <div id="title">변리사 1차 시험</div>
+  <div id="dday">D-</div>
+  <div id="target">2027. 2. 27. (토)</div>
+  <div id="today"></div>
+</main>
+<script>
+  // 목표일 (한국 시간 기준). 바꾸려면 아래 한 줄만 고치면 된다.
+  const TARGET = { y: 2027, m: 2, d: 27 };
+  const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+
+  // 기기 시간대와 상관없이 한국 날짜로 계산
+  function seoulToday() {
+    const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date()).reduce((o, x) => (o[x.type] = x.value, o), {});
+    return { y: +p.year, m: +p.month, d: +p.day };
+  }
+  const dayNum = ({ y, m, d }) => Date.UTC(y, m - 1, d) / 86400000;
+
+  let lastKey = '';
+  function render() {
+    const t = seoulToday();
+    const key = `${t.y}-${t.m}-${t.d}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const diff = dayNum(TARGET) - dayNum(t);
+    document.getElementById('dday').textContent = diff > 0 ? `D-${diff}` : diff === 0 ? 'D-DAY' : `D+${-diff}`;
+    const w = WEEK[new Date(Date.UTC(t.y, t.m - 1, t.d)).getUTCDay()];
+    document.getElementById('today').textContent = `오늘 ${t.y}. ${t.m}. ${t.d}. (${w})`;
+  }
+  render();
+  setInterval(render, 20000);                       // 20초마다 날짜가 바뀌었는지 확인
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastKey = ''; render(); } });
+
+  // 화면을 두 번 탭하면 색 바꾸기 (검정+빨강 ↔ 흰색+초록), 선택은 기기에 기억
+  const root = document.documentElement;
+  try { if (localStorage.getItem('theme') === 'light') root.dataset.theme = 'light'; } catch (e) {}
+  function toggleTheme() {
+    const light = root.dataset.theme !== 'light';
+    if (light) root.dataset.theme = 'light'; else delete root.dataset.theme;
+    document.querySelector('meta[name="theme-color"]').content = light ? '#ffffff' : '#000000';
+    try { localStorage.setItem('theme', light ? 'light' : 'dark'); } catch (e) {}
+  }
+  if (root.dataset.theme === 'light') document.querySelector('meta[name="theme-color"]').content = '#ffffff';
+  let lastTap = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - lastTap < 350) { toggleTheme(); e.preventDefault(); lastTap = 0; return; }
+    lastTap = now;
+  }, { passive: false });
+  document.addEventListener('dblclick', toggleTheme);   // PC에서 볼 때
+
+  // 화면 꺼짐 방지 (지원하는 경우만; 아이패드 자동 잠금 '안 함'이 기본 대책)
+  async function keepAwake() { try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {} }
+  keepAwake();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+
+  // 하루 한 번 새로고침해서 페이지 수정 사항을 받아옴 (새벽 4시대)
+  setInterval(() => { const h = +new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', hour: 'numeric', hourCycle: 'h23' }).format(new Date()); if (h === 4 && performance.now() > 3600000) location.reload(); }, 600000);
+</script>
+</body>
+</html>
